@@ -1,0 +1,55 @@
+import type { Queryable } from '../client'
+import { fyOf, today } from '../../lib/http'
+import { ins, resetCounters, table } from './util'
+
+/** Reference data every installation needs. */
+export async function seedMasters(q: Queryable) {
+  resetCounters()
+  const names = (xs: string[][]) => xs.map(([name, description]) => ({ name, description, status: 'Active' }))
+  await ins(q, 'branches', table('name city state address is_head_office status', [['Head Office', 'Rajkot', 'Gujarat', 'Rajkot, Gujarat, India', true, 'Active']]))
+  const dep = await ins(q, 'departments', names([['Management', 'Direction, governance and approvals'], ['Projects', 'Project delivery and planning'], ['Engineering', 'Design coordination, estimation and tendering'], ['Procurement', 'Sourcing, orders and vendor management'], ['Accounts & Finance', 'Accounts, taxation and treasury'], ['Human Resources', 'People, payroll and administration'], ['Stores', 'Warehousing and material control'], ['Quality & Safety', 'QA/QC and HSE'], ['Plant & Machinery', 'Equipment, fleet and maintenance'], ['Business Development', 'Client relations and new business']]))
+  await ins(q, 'designations', table('name department_id grade status', [['Managing Director', dep[0], 'M1', 'Active'], ['Director', dep[0], 'M1', 'Active'], ['General Manager', dep[1], 'M2', 'Active'], ['Project Manager', dep[1], 'E1', 'Active'], ['Site Engineer', dep[1], 'E2', 'Active'], ['Planning Engineer', dep[1], 'E2', 'Active'], ['Estimation Engineer', dep[2], 'E2', 'Active'], ['Purchase Manager', dep[3], 'E1', 'Active'], ['Accounts Manager', dep[4], 'E1', 'Active'], ['Accountant', dep[4], 'S1', 'Active'], ['HR Manager', dep[5], 'E1', 'Active'], ['Store Manager', dep[6], 'E2', 'Active'], ['Quality Engineer', dep[7], 'E2', 'Active'], ['Safety Officer', dep[7], 'E2', 'Active'], ['Plant Manager', dep[8], 'E1', 'Active'], ['Business Development Manager', dep[9], 'E1', 'Active'], ['Site Supervisor', dep[1], 'S1', 'Active']]))
+  await ins(q, 'units', table('name symbol dimension status', [['Numbers', 'Nos', 'Count'], ['Bag', 'Bag', 'Count'], ['Metric Tonne', 'MT', 'Weight'], ['Kilogram', 'Kg', 'Weight'], ['Cubic Metre', 'Cum', 'Volume'], ['Square Metre', 'Sqm', 'Area'], ['Running Metre', 'Rmt', 'Length'], ['Litre', 'Ltr', 'Volume'], ['Brass', 'Brass', 'Volume'], ['Hour', 'Hour', 'Time'], ['Day', 'Day', 'Time'], ['Lump Sum', 'LS', 'Lump Sum'], ['Set', 'Set', 'Count']].map((r) => [...r, 'Active'])))
+  await ins(q, 'material_categories', names([['Cement', 'OPC and PPC cement'], ['Steel', 'TMT bars and structural steel'], ['Sand', 'River and manufactured sand'], ['Aggregate', 'Coarse aggregate and GSB'], ['Bricks & Blocks', 'Clay bricks, fly ash bricks and AAC blocks'], ['Electrical', 'Cables, conduits and fittings'], ['Plumbing', 'Pipes, valves and fixtures'], ['Paint', 'Primers, emulsions and putty'], ['Construction Chemicals', 'Admixtures, waterproofing and grouts'], ['Shuttering', 'Plywood, props and formwork']]))
+  await ins(q, 'project_categories', names([['Commercial', 'Offices, retail and mixed use'], ['Industrial', 'Factories, warehouses and plants'], ['Road & Highway', 'Roads, bridges and allied works'], ['Residential', 'Townships and apartments'], ['Infrastructure', 'Water, drainage and public works'], ['Institutional', 'Education and healthcare']]))
+  await ins(q, 'vendor_categories', names([['Cement & Concrete', 'Cement, RMC and admixtures'], ['Steel', 'Reinforcement and structural steel'], ['Aggregates & Sand', 'Quarry products'], ['Electrical & Plumbing', 'MEP materials'], ['Civil Subcontract', 'RCC, masonry and finishing'], ['Specialist Subcontract', 'Waterproofing, PEB and piling'], ['Labour Supply', 'Skilled and unskilled labour'], ['Plant Hire', 'Equipment rental'], ['Transport', 'Haulage and logistics'], ['Services', 'Testing, survey and consultancy']]))
+
+  const g = await ins(q, 'account_groups', table('name nature schedule', [['Cash & Bank', 'Asset', 'Current Assets'], ['Trade Receivables', 'Asset', 'Current Assets'], ['Tax Assets', 'Asset', 'Current Assets'], ['Fixed Assets', 'Asset', 'Fixed Assets'], ['Trade Payables', 'Liability', 'Current Liabilities'], ['Duties & Taxes', 'Liability', 'Current Liabilities'], ['Loans', 'Liability', 'Borrowings'], ['Equity', 'Equity', 'Shareholders’ Funds'], ['Contract Revenue', 'Income', 'Revenue from Operations'], ['Other Income', 'Income', 'Other Income'], ['Direct Costs', 'Expense', 'Cost of Construction'], ['Indirect Costs', 'Expense', 'Administration & Finance']]))
+  await ins(q, 'accounts', table('account_code name group_id kind status', [
+    ['1000', 'Cash in Hand', g[0], 'Cash'], ['1010', 'Bank – Current Account', g[0], 'Bank'], ['1020', 'Bank – Project Account', g[0], 'Bank'], ['1100', 'Sundry Debtors', g[1], 'Receivable'], ['1200', 'GST Input Credit', g[2], 'Tax'], ['1210', 'TDS Receivable', g[2], 'Tax'],
+    ['1500', 'Plant & Machinery', g[3], 'General'], ['1510', 'Vehicles', g[3], 'General'], ['1520', 'Accumulated Depreciation', g[3], 'General'], ['2000', 'Sundry Creditors', g[4], 'Payable'], ['2020', 'Retention Payable', g[4], 'Payable'], ['2100', 'GST Output Liability', g[5], 'Tax'], ['2110', 'TDS Payable', g[5], 'Tax'],
+    ['2200', 'Equipment Term Loan', g[6], 'General'], ['3000', 'Share Capital', g[7], 'General'], ['3100', 'Reserves & Surplus', g[7], 'General'], ['4000', 'Contract Revenue', g[8], 'General'], ['4100', 'Other Income', g[9], 'General'],
+    ['5000', 'Material Cost', g[10], 'General'], ['5100', 'Labour Cost', g[10], 'General'], ['5200', 'Subcontract Cost', g[10], 'General'], ['5300', 'Equipment & Fuel', g[10], 'General'], ['5400', 'Site Overheads', g[10], 'General'],
+    ['6000', 'Salaries & Benefits', g[11], 'General'], ['6100', 'Office & Administration', g[11], 'General'], ['6200', 'Interest & Bank Charges', g[11], 'General'], ['6300', 'Depreciation', g[11], 'General'],
+  ].map((r) => [...r, 'Active'])))
+  await ins(q, 'tax_rates', table('name type rate section applies_to status', [['GST 5%', 'GST', 5, 'Schedule I', 'Sand, selected aggregates'], ['GST 18%', 'GST', 18, 'SAC 9954', 'Works contract, cement, steel and most materials'], ['TDS Contractors (Company)', 'TDS', 2, '194C', 'Subcontract and labour bills'], ['TDS Contractors (Individual)', 'TDS', 1, '194C', 'Individual and HUF contractors'], ['TDS Professional Fees', 'TDS', 10, '194J', 'Consultancy'], ['TDS Plant Rent', 'TDS', 2, '194I', 'Equipment hire']].map((r) => [...r, 'Active'])))
+  const y = +fyOf(today()).from.slice(0, 4)
+  await ins(q, 'financial_years', [y - 1, y, y + 1].map((s) => ({ name: `${s}-${String(s + 1).slice(2)}`, start_date: `${s}-04-01`, end_date: `${s + 1}-03-31`, is_current: s === y, status: s < y ? 'Closed' : 'Open' })))
+
+  const role = Object.fromEntries((await q.query('SELECT id, name FROM roles')).map((r) => [r.name, r.id]))
+  await ins(q, 'approval_rules', table('type level role_id min_amount sla_days status', [
+    ['Purchase Requisition', 1, role['Project Manager'], 0, 1], ['Purchase Requisition', 2, role['Director'], 2500000, 2], ['Purchase Order', 1, role['Purchase Manager'], 0, 1], ['Purchase Order', 2, role['Director'], 1000000, 2], ['Material Request', 1, role['Project Manager'], 0, 1],
+    ['Payment', 1, role['Accounts Manager'], 0, 1], ['Payment', 2, role['Director'], 1000000, 2], ['Expense', 1, role['Accounts Manager'], 0, 2], ['Leave Request', 1, role['HR Manager'], 0, 2], ['Project Budget', 1, role['Director'], 0, 3], ['Tender', 1, role['Director'], 0, 2], ['Contract Variation', 1, role['Project Manager'], 0, 2], ['Contract Variation', 2, role['Director'], 500000, 3], ['Subcontractor Bill', 1, role['Project Manager'], 0, 2], ['Subcontractor Bill', 2, role['Accounts Manager'], 0, 2],
+  ].map((r) => [...r, 'Active'])))
+
+  const lists: [string, string, string, string[][]][] = [
+    ['RCC Pour Card', 'Quality', 'Slabs, beams and columns', [['Formwork level, line and support checked', 'Within ±5 mm'], ['Reinforcement as per drawing and BBS', 'Bar size, spacing and lap'], ['Cover blocks in place', '25 mm slab, 40 mm column'], ['Embedded services cleared', 'Signed by MEP'], ['Slump at site', '100 ± 25 mm'], ['Cubes cast', '6 per 50 cum']]],
+    ['Masonry Inspection', 'Quality', 'Block and brick work', [['Blocks soaked and cured', 'As per specification'], ['Mortar mix ratio', '1:6'], ['Plumb and alignment', '±3 mm in 3 m'], ['Bands and ties provided', 'Every 1 m height']]],
+    ['Incoming Steel Check', 'Quality', 'TMT reinforcement', [['Mill test certificate received', 'Matches heat number'], ['Weight per metre', 'IS 1786 tolerance'], ['Surface condition', 'Free of loose rust and oil']]],
+    ['Bituminous Layer Check', 'Quality', 'Road works', [['Base surface clean and primed', 'No loose material'], ['Mix temperature at laying', '130 °C minimum'], ['Layer thickness', 'As per design'], ['Compaction', '92% of Gmm']]],
+    ['Work at Height Permit', 'Safety', 'Work above 2 m', [['Full-body harness anchored', 'Double lanyard'], ['Edge protection installed', 'Top and mid rail'], ['Scaffold tag valid', 'Green tag'], ['Rescue plan briefed', 'All crew']]],
+    ['Excavation Safety', 'Safety', 'Excavation above 1.5 m', [['Shoring or slope provided', 'As per soil'], ['Barricade and signage', 'All sides'], ['Access ladder', 'Every 15 m'], ['Underground utilities checked', 'Permit signed']]],
+    ['Daily Toolbox Checklist', 'Safety', 'All crews', [['Attendance recorded', ''], ['Hazards of the day discussed', ''], ['PPE verified', 'Helmet, shoes, vest']]],
+  ]
+  const cl = await ins(q, 'checklists', lists.map(([name, discipline, applies_to]) => ({ name, discipline, applies_to, status: 'Active' })))
+  for (const [i, l] of lists.entries()) await ins(q, 'checklist_items', l[3].map(([point, criteria], k) => ({ parent_id: cl[i], position: k + 1, point, criteria, response: 'Pass / Fail' })))
+
+  const settings: Record<string, unknown> = {
+    company: { name: 'N J INFRA PVT. LTD.', tagline: 'Building the foundations of tomorrow', about: 'N J INFRA PVT. LTD. is a construction and infrastructure company based in Rajkot, Gujarat. We plan, engineer and build for industry, commerce, communities and public infrastructure.', address: 'Rajkot, Gujarat, India', city: 'Rajkot', state: 'Gujarat', cin: null, gstin: null, pan: null },
+    contact: { phone: null, email: null, careers_email: null, hours: 'Monday to Saturday, 9:30 AM to 6:30 PM', whatsapp_enabled: false, whatsapp: null, whatsapp_message: 'Hello N J INFRA, I would like to discuss a project.', linkedin: null, instagram: null, facebook: null, youtube: null },
+    gst: { registration_type: 'Regular', state_code: '24', filing: 'Monthly', works_contract_rate: 18, default_rate: 18, reverse_charge: true, einvoice: false },
+    notifications: { approvals: true, stock: true, enquiries: true, email_enabled: true, from_email: null },
+    documents: { max_mb: 25, expiry_days: 30 },
+  }
+  for (const [k, v] of Object.entries(settings)) await q.query('INSERT INTO settings (key, value) VALUES ($1,$2)', [k, JSON.stringify(v)])
+}
