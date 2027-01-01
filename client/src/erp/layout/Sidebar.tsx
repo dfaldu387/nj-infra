@@ -19,7 +19,7 @@ export function Sidebar({ collapsed, setCollapsed, onNavigate, mobile }: { colla
   useEffect(() => setOpen(mod ?? ''), [mod])
   const mini = collapsed && !mobile, row = 'flex w-full items-center gap-3 rounded-lg px-3 py-2 text-left text-[14px] font-medium transition'
   return (
-    <div className="texture-board flex h-full flex-col bg-navy text-white">
+    <div className="flex h-full flex-col bg-navy text-white">
       <div className={cx('flex h-16 shrink-0 items-center border-b border-white/8', mini ? 'justify-center' : 'px-4')}><Link to="/erp" onClick={onNavigate} aria-label="N J INFRA ERP dashboard">{mini ? <LogoMark /> : <Logo sub="CONSTRUCTION ERP" />}</Link></div>
       <nav aria-label="ERP modules" className="flex-1 overflow-y-auto px-2.5 py-3 [scrollbar-color:#3c5670_transparent]">
         <NavLink end to="/erp" onClick={onNavigate} title={mini ? 'Dashboard' : undefined} className={({ isActive }) => cx(row, mini && 'justify-center', isActive ? 'bg-amber text-navy' : 'text-white/75 hover:bg-white/8 hover:text-white')}><LayoutDashboard className="size-4.5 shrink-0" />{!mini && 'Dashboard'}</NavLink>
