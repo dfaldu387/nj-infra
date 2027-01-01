@@ -8,7 +8,7 @@ Needs Node.js 22 or newer.
 
 ```bash
 npm install
-cp .env.example .env    # skip if .env already exists
+cp .env.example .env    # skip if .env already exists; then set DEMO_PASSWORD (10+ characters)
 npm run build
 npm start
 ```
@@ -26,10 +26,12 @@ For development, `npm run dev` starts the API on 4100 and the client with live r
 |---|---|
 | `npm run typecheck` | Type checks client and server |
 | `npm test` | Security, workflow and screen coverage tests, on an in-memory database |
+| `npm run db:seed` | Loads the sample data into an empty database |
+| `npm run db:reset` | Starts again with fresh sample data (embedded database only); the old data is kept in `server/.data-backup-*` |
 | `npm run db:schema` | Writes the SQL schema to `server/db/schema.sql` |
 | `npm run db:setup` | Creates the schema on the server named in `DATABASE_URL` |
 
-To reset the demonstration, stop the app, delete `server/.data` and `server/uploads`, and start it again.
+Stop the app before `db:seed` or `db:reset`. Both need `DEMO_MODE=true` and a `DEMO_PASSWORD` in `.env`.
 
 ## How it is organised
 

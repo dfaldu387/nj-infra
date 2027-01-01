@@ -16,7 +16,7 @@ export interface Database extends Queryable {
 const NUMERIC = 1700, BIGINT = 20, DATE = 1082
 
 /** The embedded database is damaged if two processes open it, so the first one holds a lock file. */
-function lock(dir: string) {
+export function lock(dir: string) {
   const file = `${dir}.lock`
   for (let attempt = 0; ; attempt++) {
     try { writeFileSync(file, String(process.pid), { flag: 'wx' }); break } catch (e) {
