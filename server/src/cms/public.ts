@@ -3,6 +3,7 @@ import { Router } from 'express'
 import { fieldSchema, resourceMap, type Field } from '@shared'
 import { z } from 'zod'
 import { db, type Queryable } from '../db/client'
+import { asSystem, runAs } from '../db/tenant'
 import { env } from '../env'
 import { nextCode } from '../lib/codes'
 import { bad, rateLimit } from '../lib/http'
@@ -11,6 +12,13 @@ import { resumeUpload } from '../system/files'
 
 /** Everything the public website needs. Only published content leaves here. */
 export const publicRouter = Router()
+/** The public website belongs to one company; visitors can only ever reach that company's published content. */
+export async function asWebsite<T>(fn: () => T): Promise<T> {
+  const [c] = await asSystem(() => db.query(`SELECT id FROM companies WHERE is_website AND status = 'Active'`))
+  return runAs({ company: c?.id ?? null, companies: c ? [c.id] : [], group: false, user: null }, fn)
+}
+const website = (_req: unknown, _res: unknown, next: () => void) => void asWebsite(next)
+publicRouter.use(website)
 const pub = (table: string, order: string) => db.query(`SELECT * FROM ${table} WHERE status = 'Published' ORDER BY ${order}`)
 const strip = (rows: any[]) => rows.map(({ created_by: _a, created_at: _b, updated_at: _c, status: _d, ...x }) => x)
 
@@ -40,19 +48,21 @@ publicRouter.post('/enquiry', limiter, async (req, res) => {
   const row = await db.tx(async (q) => {
     const r = await insert(q, 'enquiries', { ...data, source: 'Website', status: 'New' })
     const s = await getSetting(q, 'notifications')
-    if (s.enquiries !== false) await notify(q, { kind: 'enquiry', title: `New ${String(data.type).toLowerCase()} enquiry from ${data.name}`, body: String(data.message).slice(0, 140), link: `/erp/crm/enquiries?id=${r.id}`, module: 'crm' })
+    // With the website editor switched off, company administration still hears about the enquiry and how to reply.
+    const [editor] = await q.query(`SELECT 1 FROM company_modules WHERE company_id = app_company() AND module = 'website'`)
+    if (s.enquiries !== false) await notify(q, { kind: 'enquiry', title: `New ${String(data.type).toLowerCase()} enquiry from ${data.name}`, body: [data.phone, data.email, String(data.message).slice(0, 140)].filter(Boolean).join(' · '), ...(editor ? { link: `/erp/business/website/enquiries?id=${r.id}`, module: 'website' } : { module: 'organization' }) })
     return r
   })
   res.status(201).json({ reference: row.code })
 })
-publicRouter.post('/apply', limiter, resumeUpload.single('resume'), async (req, res) => {
+publicRouter.post('/apply', limiter, resumeUpload.single('resume'), website, async (req, res) => {
   try {
     if (req.body?.website) return void res.status(201).json({ reference: 'RECEIVED' })
     const data = pick('job_applications', ['name', 'job_id', 'email', 'phone', 'experience', 'current_company', 'cover_note']).parse(req.body) as Record<string, any>
     if (data.job_id && !(await db.query(`SELECT 1 FROM job_openings WHERE id = $1 AND status = 'Open' AND show_on_website`, [data.job_id])).length) throw bad('This position is no longer open.')
     const row = await db.tx(async (q) => {
       const r = await insert(q, 'job_applications', { ...data, resume_path: req.file?.filename ?? null, status: 'New' })
-      await notify(q, { kind: 'enquiry', title: `New job application from ${data.name}`, link: `/erp/hr/applications?id=${r.id}`, module: 'hr' })
+      await notify(q, { kind: 'enquiry', title: `New job application from ${data.name}`, link: `/erp/business/hr/applications?id=${r.id}`, module: 'hr' })
       return r
     })
     res.status(201).json({ reference: row.code })

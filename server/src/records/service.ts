@@ -1,11 +1,11 @@
-import { computeLine, computeRecord, can, fieldOf, objectSchema, resourceGrant, statusField, storedFields, writableFields, type Action, type Resource } from '@shared'
+import { GROUP_RESOURCES, computeLine, computeRecord, can, fieldOf, objectSchema, resourceGrant, statusField, storedFields, writableFields, type Action, type Resource } from '@shared'
 import { z } from 'zod'
 import { hashPassword, type SessionUser } from '../auth/auth'
 import type { Queryable, Row } from '../db/client'
 import { nextCode } from '../lib/codes'
-import { bad, forbidden, notFound } from '../lib/http'
+import { HttpError, bad, forbidden, notFound } from '../lib/http'
 import { audit } from '../system/audit'
-import { afterCreate, afterUpdate } from './hooks'
+import { afterCreate, afterUpdate, beforeDelete } from './hooks'
 import { Where, applyAccess, applyFilters, getResource, labelSql, orderSql, selectSql, visibleFields } from './query'
 
 export async function listRecords(q: Queryable, res: Resource, user: SessionUser, query: Record<string, unknown>, action: Action = 'view') {
@@ -36,6 +36,13 @@ export async function getLines(q: Queryable, res: Resource, id: number) {
   return res.lines ? q.query(`SELECT * FROM ${res.lines.table} WHERE parent_id = $1 ORDER BY position`, [id]) : []
 }
 
+/** Company records change inside their company; shared roles change only in group administration. */
+function assertScope(res: Resource, user: SessionUser) {
+  if (res.system) throw forbidden('These records are written by the system.')
+  if (res.key === 'roles') { if (!user.groupAdmin) throw forbidden('Roles are shared by all companies. Only group administration can change them.'); return }
+  if (!user.company && !GROUP_RESOURCES.has(res.key)) throw new HttpError(409, `Choose a company first. ${res.label} are added and changed inside one company.`)
+}
+
 /** Writes must land inside the filters a role is limited to. */
 function assertWritable(res: Resource, user: SessionUser, row: Row, action: Action) {
   const grant = resourceGrant(user.permissions, res.key, action)
@@ -55,11 +62,13 @@ function assertStatusChange(res: Resource, user: SessionUser, prev: string | nul
   throw bad(`“${next}” is set by the approval workflow. Submit the record for approval.`)
 }
 
-async function assertUserRules(q: Queryable, user: SessionUser, data: Row, prev?: Row) {
-  if (user.role === 'Super Admin') return
+/** Group roles are given only in group view by group administration, company roles only inside a company. */
+export async function assertUserRules(q: Queryable, user: SessionUser, data: Row, prev?: Row) {
   const ids = [data.role_id, prev?.role_id].filter(Boolean)
-  const [hit] = await q.query(`SELECT 1 FROM roles WHERE name = 'Super Admin' AND id = ANY($1::int[])`, [ids])
-  if (hit) throw forbidden('Only a Super Admin can manage Super Admin accounts.')
+  const group = (await q.query(`SELECT 1 FROM roles WHERE scope = 'Group' AND id = ANY($1::int[])`, [ids])).length > 0
+  if (group && !user.groupAdmin) throw forbidden('Only group administration can manage group accounts.')
+  if (group && user.company) throw bad('Group roles reach every company. Switch to Group View to manage them.', { role_id: 'Choose a company role here' })
+  if (!user.company && data.role_id && (await q.query(`SELECT 1 FROM roles WHERE scope <> 'Group' AND id = $1`, [data.role_id])).length) throw bad('Some fields need attention.', { role_id: 'This is a company role. Open the company first, then add the user there' })
 }
 
 async function toColumns(res: Resource, data: Row) {
@@ -87,7 +96,7 @@ export async function saveLines(q: Queryable, res: Resource, id: number, input: 
 const same = (a: unknown, b: unknown) => (a ?? null) === (b ?? null) || (a != null && b != null && String(a) === String(b))
 
 export async function createRecord(q: Queryable, res: Resource, user: SessionUser, body: Row, ip?: string) {
-  if (res.system) throw forbidden('These records are written by the system.')
+  assertScope(res, user)
   const data = objectSchema(res.fields).parse(body) as Row
   const stat = statusField(res)
   if (stat?.readOnly) data[stat.key] = stat.default
@@ -100,7 +109,7 @@ export async function createRecord(q: Queryable, res: Resource, user: SessionUse
   const [{ id }] = await q.query<{ id: number }>(`INSERT INTO ${res.key} (${keys.join(', ')}, created_by) VALUES (${keys.map((_, i) => `$${i + 1}`).join(',')}, $${keys.length + 1}) RETURNING id`, [...keys.map((k) => cols[k]), user.id])
   if (res.lines && Array.isArray(body.lines)) await applyTotals(q, res, id, await saveLines(q, res, id, body.lines))
   const row = (await q.query(`SELECT * FROM ${res.key} WHERE id = $1`, [id]))[0]
-  await afterCreate(q, res, row, user)
+  await afterCreate(q, res, row, user, ip)
   await audit(q, { user, action: 'create', resource: res.key, recordId: id, summary: `Created ${res.singular.toLowerCase()} ${row.code ?? row[res.title] ?? ''}`.trim(), ip })
   return id
 }
@@ -112,7 +121,7 @@ async function applyTotals(q: Queryable, res: Resource, id: number, totals: Row)
 }
 
 export async function updateRecord(q: Queryable, res: Resource, user: SessionUser, id: number, body: Row, ip?: string) {
-  if (res.system) throw forbidden('These records are written by the system.')
+  assertScope(res, user)
   const prev = await getRecord(q, res, user, id, 'edit')
   const editable = writableFields(res.fields).filter((f) => f.key in body && (!f.sensitive || f.sensitive.some((m) => can(user.permissions, m, 'view'))))
   const data = objectSchema(editable).parse(body) as Row
@@ -128,11 +137,12 @@ export async function updateRecord(q: Queryable, res: Resource, user: SessionUse
   const merged = { ...prev, ...data }
   Object.assign(data, computeRecord(res.key, merged))
   const cols = await toColumns(res, data), keys = Object.keys(cols)
-  if (keys.length) await q.query(`UPDATE ${res.key} SET ${keys.map((k, i) => `${k} = $${i + 2}`).join(', ')}, updated_at = now() WHERE id = $1`, [id, ...keys.map((k) => cols[k])])
+  const done = await q.query(`UPDATE ${res.key} SET ${[...keys.map((k, i) => `${k} = $${i + 2}`), 'updated_at = now()'].join(', ')} WHERE id = $1 RETURNING id`, [id, ...keys.map((k) => cols[k])])
+  if (!done.length) throw forbidden('This record belongs to another company.')
   if (res.lines && Array.isArray(body.lines)) { await applyTotals(q, res, id, await saveLines(q, res, id, body.lines)); changed.push('line items') }
   if (res.key === 'users' && (changed.includes('password') || changed.includes('status') || changed.includes('role_id'))) await q.query('DELETE FROM sessions WHERE user_id = $1 AND user_id <> $2', [id, user.id])
   const row = (await q.query(`SELECT * FROM ${res.key} WHERE id = $1`, [id]))[0]
-  await afterUpdate(q, res, prev, row, user)
+  await afterUpdate(q, res, prev, row, user, ip)
   if (changed.length) {
     const changes = Object.fromEntries(changed.map((k) => [fieldOf(res, k)?.label ?? k, k === 'password' || fieldOf(res, k)?.sensitive ? { from: '•••', to: '•••' } : { from: prev[k] ?? null, to: data[k] ?? null }]))
     await audit(q, { user, action: 'update', resource: res.key, recordId: id, summary: `Updated ${res.singular.toLowerCase()} ${row.code ?? row[res.title] ?? ''}`.trim(), changes, ip })
@@ -140,12 +150,13 @@ export async function updateRecord(q: Queryable, res: Resource, user: SessionUse
 }
 
 export async function deleteRecord(q: Queryable, res: Resource, user: SessionUser, id: number, ip?: string) {
-  if (res.system) throw forbidden('These records are written by the system.')
+  assertScope(res, user)
   const prev = await getRecord(q, res, user, id, 'delete')
   if (res.key === 'users') { if (id === user.id) throw bad('You cannot delete your own account.'); await assertUserRules(q, user, {}, prev) }
   if (res.key === 'roles' && prev.is_system) throw bad('Built-in roles cannot be deleted.')
   if (res.approval && prev.status === res.approval.pending) throw bad('This record is waiting for approval and cannot be deleted.')
-  await q.query(`DELETE FROM ${res.key} WHERE id = $1`, [id])
+  await beforeDelete(q, res, id, user, ip)
+  if (!(await q.query(`DELETE FROM ${res.key} WHERE id = $1 RETURNING id`, [id])).length) throw forbidden('This record belongs to another company.')
   await audit(q, { user, action: 'delete', resource: res.key, recordId: id, summary: `Deleted ${res.singular.toLowerCase()} ${prev.code ?? prev[res.title] ?? ''}`.trim(), ip })
 }
 
@@ -154,6 +165,5 @@ export async function lookup(q: Queryable, key: string, term: string) {
   const res = getResource(key)
   if (['users', 'email_outbox', 'vouchers', 'payroll', 'job_applications', 'documents'].includes(key)) throw forbidden()
   const label = labelSql(res, 't')
-  const extra = key === 'materials' ? ', t.unit, t.standard_rate, t.gst_pct' : key === 'sites' ? ', t.project_id' : ''
-  return q.query(`SELECT t.id, ${label} AS label${res.prefix ? ', t.code' : ''}${extra} FROM ${key} t WHERE ($1 = '' OR (${label}) ILIKE '%' || $1 || '%') ORDER BY label LIMIT 500`, [term.slice(0, 80)])
+  return q.query(`SELECT t.id, ${label} AS label${res.prefix ? ', t.code' : ''} FROM ${key} t WHERE ($1 = '' OR (${label}) ILIKE '%' || $1 || '%') ORDER BY label LIMIT 500`, [term.slice(0, 80)])
 }

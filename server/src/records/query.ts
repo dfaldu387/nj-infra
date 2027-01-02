@@ -1,4 +1,4 @@
-import { can, fieldOf, resourceGrant, resourceMap, statusField, storedFields, type Action, type Resource } from '@shared'
+import { GROUP_ADMINS, can, fieldOf, isCompanyOwned, resourceGrant, resourceMap, statusField, storedFields, type Action, type Resource } from '@shared'
 import type { SessionUser } from '../auth/auth'
 import { bad, forbidden, notFound } from '../lib/http'
 
@@ -8,7 +8,7 @@ export function getResource(key: string): Resource {
   return res
 }
 
-const SENIOR = ['Super Admin', 'Admin', 'Director']
+const SENIOR = [...GROUP_ADMINS, 'Company Admin', 'Company Director']
 const JUNIOR = ['Site Engineer', 'Store Manager', 'Employee']
 
 export class Where {
@@ -38,6 +38,8 @@ export const visibleFields = (res: Resource, user: SessionUser) =>
 
 export function selectSql(res: Resource, user: SessionUser) {
   const cols = ['t.id', 't.created_at', 't.updated_at'], joins: string[] = []
+  // Group view mixes companies in one list, so every row says whose it is.
+  if (!user.company && res.key !== 'roles') { cols.push('t.company_id', 'co.short_name AS company_id__label'); joins.push('LEFT JOIN companies co ON co.id = t.company_id') }
   visibleFields(res, user).forEach((f, i) => {
     cols.push(`t.${f.key}`)
     if (f.type !== 'ref') return
@@ -47,8 +49,8 @@ export function selectSql(res: Resource, user: SessionUser) {
   })
   return { cols: cols.join(', '), joins: joins.join(' ') }
 }
-/** Documents such as POs are best recognised by number, people and projects by name. */
-const NUMBERED = new Set(['purchase_requisitions', 'purchase_orders', 'rfqs', 'ra_bills', 'purchase_bills', 'contracts', 'work_orders', 'boqs', 'ncrs', 'incidents'])
+/** Documents such as bills are best recognised by number, people and firms by name. */
+const NUMBERED = new Set(['purchase_bills'])
 export const labelSql = (res: Resource, alias: string) => (NUMBERED.has(res.key) ? `${alias}.code || ' · ' || coalesce(${alias}.${res.title}, '')` : `${alias}.${res.title}`)
 
 export function applyFilters(w: Where, res: Resource, q: Record<string, unknown>, user: SessionUser, skipStatus = false) {
@@ -60,10 +62,7 @@ export function applyFilters(w: Where, res: Resource, q: Record<string, unknown>
     if (skipStatus && f.type === 'status') continue
     w.add((p) => `t.${key}::text = ANY(${p}::text[])`, raw.split('|'))
   }
-  const project = Number(q.project)
-  if (project && res.key === 'projects') w.add((p) => `t.id = ${p}`, project)
-  else if (project && fieldOf(res, 'project_id')) w.add((p) => `t.project_id = ${p}`, project)
-  else if (project && fieldOf(res, 'site_id')) w.add((p) => `t.site_id IN (SELECT id FROM sites WHERE project_id = ${p})`, project)
+  if (isCompanyOwned(res.key) && Number(q.company_id)) w.add((p) => `t.company_id = ${p}`, Number(q.company_id))
   const iso = /^\d{4}-\d{2}-\d{2}$/
   if (res.dateField && typeof q.from === 'string' && iso.test(q.from)) w.add((p) => `t.${res.dateField} >= ${p}::date`, q.from)
   if (res.dateField && typeof q.to === 'string' && iso.test(q.to)) w.add((p) => `t.${res.dateField} <= ${p}::date`, q.to)

@@ -7,14 +7,18 @@
   --font-display: "Manrope Variable", "Manrope", system-ui, sans-serif;
 
   /* Brand */
-  --color-navy: #10243a;
-  --color-navy-deep: #0a1828;
+  --color-navy: #142a43;
+  --color-navy-deep: #0c1c30;
+  --color-brand: #2563eb;
+  --color-brand-deep: #1d4fc4;
+  --color-brand-soft: #edf3ff;
+  --color-teal: #0f9d8a;
   --color-steel: #233b52;
   --color-steel-light: #3c5670;
-  --color-amber: #f29b38;
+  --color-amber: #f2a541;
   --color-amber-deep: #a85b08;
   --color-amber-soft: #fef3e4;
-  --color-paper: #f5f7fa;
+  --color-paper: #f4f6fa;
   --color-concrete: #e4e9ef;
   --color-line: #dde4ec;
   --color-ink: #263445;
@@ -28,8 +32,8 @@
   --color-warn-soft: #fdf2d8;
   --color-bad: #b93636;
   --color-bad-soft: #fcebea;
-  --color-info: #2860a6;
-  --color-info-soft: #e8f0fa;
+  --color-info: #2159d1;
+  --color-info-soft: #e9f0fe;
 
   --shadow-card: 0 1px 2px rgb(16 36 58 / 0.05), 0 1px 1px rgb(16 36 58 / 0.03);
   --shadow-lift: 0 12px 28px -12px rgb(16 36 58 / 0.22), 0 2px 6px rgb(16 36 58 / 0.06);

@@ -24,8 +24,8 @@ async function seed(reset: boolean) {
   try {
     if (await isInitialised(db)) throw new Error('This database already has data, so nothing was changed.' + (env.databaseUrl ? '' : ' To start again with fresh sample data, run: npm run db:reset'))
     await setup(db)
-    const [n] = await db.query('SELECT (SELECT count(*) FROM projects) AS projects, (SELECT count(*) FROM employees) AS employees, (SELECT count(*) FROM users) AS users')
-    console.log(`Sample data loaded: ${n.projects} projects, ${n.employees} employees, ${n.users} sign-in accounts.`)
+    const [n] = await db.query('SELECT (SELECT count(*) FROM companies) AS companies, (SELECT count(*) FROM employees) AS employees, (SELECT count(*) FROM users) AS users')
+    console.log(`Sample data loaded: ${n.companies} companies, ${n.employees} employees, ${n.users} sign-in accounts.`)
   } finally { await db.close() }
 }
 

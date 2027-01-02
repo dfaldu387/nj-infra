@@ -9,6 +9,6 @@ const api = `http://localhost:${loadEnv('', at('..'), 'PORT').PORT || 4100}`
 export default defineConfig({
   plugins: [react(), tailwindcss()],
   resolve: { alias: { '@shared': at('../shared/src/index.ts'), '@': at('./src') } },
-  server: { port: 5180, strictPort: true, fs: { allow: [at('..')] }, proxy: { '/api': api, '/media': api } },
-  build: { chunkSizeWarningLimit: 700 },
+  server: { port: 5180, strictPort: true, fs: { allow: [at('..')] }, proxy: { '/erp/business/api': api, '/media': api } },
+  build: { assetsDir: 'erp/business/assets', chunkSizeWarningLimit: 700 },
 })

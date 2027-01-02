@@ -13,7 +13,7 @@ type Row = Record<string, any>
 /** Standard frame for a bespoke screen: breadcrumb, title and actions. */
 export function Page({ item, module, actions, children, badge }: PageProps & { actions?: ReactNode; children: ReactNode; badge?: ReactNode }) {
   const mod = navModules.find((m) => m.key === module)!
-  return <><PageHeader title={item.label} desc={item.desc} badge={badge} trail={[{ label: mod.short, to: `/erp/${module}` }, { label: item.label }]} actions={actions} />{children}</>
+  return <><PageHeader title={item.label} desc={item.desc} badge={badge} trail={[{ label: mod.short, to: `/erp/business/${module}` }, { label: item.label }]} actions={actions} />{children}</>
 }
 /** One panel of headline figures separated by hairlines. */
 export function Figures({ items, className }: { items: { label: string; value: ReactNode; note?: ReactNode; tone?: 'bad' | 'good' | 'warn' }[]; className?: string }) {
@@ -45,10 +45,10 @@ export function DataGrid({ cols, rows, onRow, totals, search = true, render, emp
   )
 }
 /** Financial year selector with optional custom dates. */
-export function useRange() {
+export function useRange(start?: { from: string; to: string }) {
   const fys = useMemo(() => financialYears(), []), cap = (d: string) => (d > isoToday() ? isoToday() : d)
-  const [r, setR] = useState({ from: fys[0].from, to: cap(fys[0].to) }), cur = fys.findIndex((f) => f.from === r.from && cap(f.to) === r.to)
-  return { ...r, control: <div className="no-print flex flex-wrap items-center gap-2"><Select label="Financial year" value={cur} onChange={(v) => +v >= 0 && setR({ from: fys[+v].from, to: cap(fys[+v].to) })}>{cur < 0 && <option value={-1}>Custom</option>}{fys.map((f, i) => <option key={f.name} value={i}>{f.name}</option>)}</Select><input type="date" aria-label="From date" className="field h-10 w-38" value={r.from} max={r.to} onChange={(e) => e.target.value && setR({ ...r, from: e.target.value })} /><input type="date" aria-label="To date" className="field h-10 w-38" value={r.to} min={r.from} onChange={(e) => e.target.value && setR({ ...r, to: e.target.value })} /></div> }
+  const [r, setR] = useState(start ?? { from: fys[0].from, to: cap(fys[0].to) }), cur = fys.findIndex((f) => f.from === r.from && cap(f.to) === r.to)
+  return { ...r, set: setR, control: <div className="no-print flex flex-wrap items-center gap-2"><Select label="Financial year" value={cur} onChange={(v) => +v >= 0 && setR({ from: fys[+v].from, to: cap(fys[+v].to) })}>{cur < 0 && <option value={-1}>Custom</option>}{fys.map((f, i) => <option key={f.name} value={i}>{f.name}</option>)}</Select><input type="date" aria-label="From date" className="field h-10 w-38" value={r.from} max={r.to} onChange={(e) => e.target.value && setR({ ...r, from: e.target.value })} /><input type="date" aria-label="To date" className="field h-10 w-38" value={r.to} min={r.from} onChange={(e) => e.target.value && setR({ ...r, to: e.target.value })} /></div> }
 }
 export const sumOf = (rows: Row[], k: string) => rows.reduce((a, r) => a + (Number(r[k]) || 0), 0)
 export const Demo = ({ children }: { children: ReactNode }) => <p className="mb-4 rounded-xl border border-dashed border-amber bg-amber-soft px-4 py-3 text-sm text-amber-deep"><b>Demonstration.</b> {children}</p>

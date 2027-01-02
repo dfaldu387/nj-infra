@@ -7,7 +7,7 @@ export const cx = (...c: (string | number | false | null | undefined)[]) => c.fi
 
 // ───────────── Buttons
 const BTN = {
-  primary: 'bg-navy text-white hover:bg-steel shadow-card',
+  primary: 'bg-brand text-white hover:bg-brand-deep shadow-card',
   accent: 'bg-amber text-navy hover:bg-[#ffb057] shadow-card',
   outline: 'border border-line bg-white text-ink hover:border-faint hover:bg-paper',
   ghost: 'text-muted hover:bg-concrete/60 hover:text-navy',
@@ -40,7 +40,7 @@ export const SampleTag = ({ children = 'Sample data', className }: { children?: 
 export function Card({ title, sub, action, children, className, pad = true }: { title?: ReactNode; sub?: ReactNode; action?: ReactNode; children?: ReactNode; className?: string; pad?: boolean }) {
   return (
     <section className={cx('flex min-w-0 flex-col rounded-xl border border-line bg-white shadow-card', className)}>
-      {title && <header className="flex items-start justify-between gap-3 px-5 pt-4.5 pb-3"><div className="min-w-0"><h2 className="text-[15px] font-bold">{title}</h2>{sub && <p className="mt-0.5 text-[13px] text-muted">{sub}</p>}</div>{action}</header>}
+      {title && <header className="flex flex-wrap items-start justify-between gap-3 px-5 pt-4.5 pb-3"><div className="min-w-0"><h2 className="text-[15px] font-bold">{title}</h2>{sub && <p className="mt-0.5 text-[13px] text-muted">{sub}</p>}</div>{action}</header>}
       <div className={cx('min-w-0 flex-1', pad && (title ? 'px-5 pb-5' : 'p-5'))}>{children}</div>
     </section>
   )

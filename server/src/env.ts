@@ -11,6 +11,8 @@ if (existsSync(envFile)) process.loadEnvFile(envFile)
 
 export const env = {
   port: Number(process.env.PORT || 4100),
+  /** Address of the original N J INFRA app. When set, it is served on this port too, everywhere outside /erp/business. */
+  originalUrl: process.env.ORIGINAL_APP_URL || '',
   production: process.env.NODE_ENV === 'production',
   databaseUrl: process.env.DATABASE_URL || '',
   dataDir: process.env.PGLITE_DIR || path.join(serverRoot, '.data'),

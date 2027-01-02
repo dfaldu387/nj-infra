@@ -55,15 +55,3 @@ recordsRouter.post('/r/:key/:id/submit', async (req, res) => {
   if (!resourceGrant(req.user.permissions, resource.key, need)) throw forbidden()
   res.json(await db.tx((q) => submitForApproval(q, resource, idOf(req.params.id), req.user, req.ip)))
 })
-recordsRouter.post('/leads/:id/convert', async (req, res) => {
-  const leads = getResource('leads'), customers = getResource('customers'), id = idOf(req.params.id)
-  const customerId = await db.tx(async (q) => {
-    const lead = await getRecord(q, leads, req.user, id, 'edit')
-    let cid = lead.customer_id as number | null
-    if (!cid) cid = (await q.query(`SELECT id FROM customers WHERE lower(name) = lower($1)`, [lead.company]))[0]?.id ?? (await createRecord(q, customers, req.user, { name: lead.company, type: 'Private', contact_person: lead.contact_person, phone: lead.phone, email: lead.email, credit_days: 30, status: 'Active' }, req.ip))
-    await updateRecord(q, leads, req.user, id, { status: 'Won', probability: 100 }, req.ip)
-    await q.query('UPDATE leads SET customer_id = $2 WHERE id = $1', [id, cid])
-    return cid
-  })
-  res.json({ customerId })
-})

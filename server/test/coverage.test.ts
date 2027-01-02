@@ -5,7 +5,7 @@ import { reports } from '../src/analytics/reports'
 import { boot } from './helpers'
 
 let t: Awaited<ReturnType<typeof boot>>, sa: any
-before(async () => { t = await boot(); sa = await t.as('Super Admin') })
+before(async () => { t = await boot(); await t.db.query(`INSERT INTO company_modules VALUES (1, 'website')`); sa = await t.as('Group Master Admin') })
 after(() => t.stop())
 
 test('every resource lists, searches, sorts on every column and has sample data', async () => {
@@ -23,5 +23,5 @@ test('every navigation view returns records', async () => {
 })
 test('every report and analytics endpoint responds', async () => {
   for (const k of Object.keys(reports)) { const r = await sa('GET', `/analytics/reports/${k}?from=2000-01-01`); assert.equal(r.status, 200, `${k}: ${r.data.error}`); assert.ok(r.data.rows.length, k) }
-  for (const u of ['dashboard', 'dashboard?project=1', 'portfolio', 'cost-heads', 'project/1', 'stock', 'stock-ledger?material=1', 'vendor-ledger/1', 'site-workforce', 'site-timeline', 'safety', 'ledger?account=2', 'aging/receivable', 'aging/payable', 'statement', 'cash-flow', 'finance-overview', 'progress-billing', 'search?q=road', ...navModules.map((m) => `module/${m.key}`)]) assert.equal((await sa('GET', `/analytics/${u}`)).status, 200, u)
+  for (const u of ['statement', 'cash-flow', 'gst-summary', 'finance-overview', 'search?q=road', ...navModules.map((m) => `module/${m.key}`)]) assert.equal((await sa('GET', `/analytics/${u}`)).status, 200, u)
 })

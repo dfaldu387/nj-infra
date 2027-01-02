@@ -5,7 +5,7 @@ import path from 'node:path'
 import { Router } from 'express'
 import multer from 'multer'
 import { can, resourceMap } from '@shared'
-import { requireAuth, requirePermission } from '../auth/auth'
+import { keepScope, requireAuth, requireCompany, requirePermission } from '../auth/auth'
 import { db } from '../db/client'
 import { env, repoRoot } from '../env'
 import { bad, forbidden, notFound } from '../lib/http'
@@ -40,7 +40,7 @@ filesRouter.get('/media', async (_req, res) => {
   const stock = bundled ? readdirSync(bundled).filter((f) => IMAGES.includes(path.extname(f))).map((f) => ({ path: `/images/${f}`, alt: f.replace(/[-_]/g, ' ').replace(/\.\w+$/, ''), stock: true })) : []
   res.json([...(await db.query('SELECT id, path, alt, uploaded_by, created_at FROM media ORDER BY id DESC')), ...stock])
 })
-filesRouter.post('/media', (req, _res, next) => { if (!['website', 'sites', 'projects', 'hr'].some((m) => can(req.user.permissions, m, 'create'))) throw forbidden(); next() }, store(mediaDir, IMAGES, 12).single('file'), async (req, res) => {
+filesRouter.post('/media', requireCompany, (req, _res, next) => { if (!['website', 'hr'].some((m) => can(req.user.permissions, m, 'create'))) throw forbidden(); next() }, store(mediaDir, IMAGES, 12).single('file'), keepScope, async (req, res) => {
   if (!req.file) throw bad('Choose an image to upload.')
   if (!(await isImage(req.file.path))) { await unlink(req.file.path); throw bad('This file is not a valid image.') }
   const p = `/media/${req.file.filename}`
@@ -56,7 +56,7 @@ filesRouter.delete('/media/:id', requirePermission('website', 'delete'), async (
   res.json({ ok: true })
 })
 
-filesRouter.post('/documents/:id/file', store(docDir, DOCS, 25).single('file'), async (req, res) => {
+filesRouter.post('/documents/:id/file', requireCompany, store(docDir, DOCS, 25).single('file'), keepScope, async (req, res) => {
   const doc = await getRecord(db, resourceMap.documents, req.user, Number(req.params.id) || 0).catch(async (e) => { if (req.file) await unlink(req.file.path); throw e })
   if (!req.file) throw bad('Choose a file to upload.')
   const mayEdit = can(req.user.permissions, 'documents', 'edit') || (can(req.user.permissions, 'documents', 'create') && !doc.file_path)

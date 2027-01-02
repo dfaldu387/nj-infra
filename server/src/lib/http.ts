@@ -14,6 +14,8 @@ export function errorHandler(err: any, _req: Request, res: Response, _next: Next
     const fields = Object.fromEntries(err.issues.map((i) => [i.path.join('.'), i.message]))
     return void res.status(400).json({ error: 'Some fields need attention.', fields })
   }
+  if (err?.code === '42501') return void res.status(409).json({ error: 'Choose a company first. Records are added and changed inside one company.' })
+  if (err?.code === '23503' && /is not present/.test(err.detail ?? '')) return void res.status(400).json({ error: 'A selected record does not exist in this company.' })
   if (err?.code === '23503' || err?.code === '23001') return void res.status(409).json({ error: 'This record is used by other records, so it cannot be deleted. Mark it inactive instead.' })
   if (err?.code === '23505') return void res.status(409).json({ error: 'A record with the same unique value already exists.' })
   if (err?.code === '23502') return void res.status(400).json({ error: 'A required value is missing.' })

@@ -1,5 +1,5 @@
 import type { Resource } from '@shared'
-import { resourceMap } from '@shared'
+import { GROUP_ADMINS, resourceMap } from '@shared'
 import type { SessionUser } from '../auth/auth'
 import type { Queryable, Row } from '../db/client'
 import { addDays, bad, forbidden, notFound, today } from '../lib/http'
@@ -24,7 +24,7 @@ export async function submitForApproval(q: Queryable, res: Resource, id: number,
   const levels = await levelsFor(q, ap.type, amount)
   if (!levels.length) throw bad(`No approval workflow is configured for ${ap.type}. Add one in Approval Settings.`)
   const title = row[res.title] ?? res.singular
-  const [a] = await q.query('INSERT INTO approvals (type, resource, record_id, reference, title, amount, project_id, requested_by, requested_by_name, levels, due_on) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING id', [ap.type, res.key, id, row.code ?? null, title, ap.amount ? amount : null, row.project_id ?? null, user.id, user.name, JSON.stringify(levels), addDays(today(), levels[0].sla)])
+  const [a] = await q.query('INSERT INTO approvals (type, resource, record_id, reference, title, amount, requested_by, requested_by_name, levels, due_on) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING id', [ap.type, res.key, id, row.code ?? null, title, ap.amount ? amount : null, user.id, user.name, JSON.stringify(levels), addDays(today(), levels[0].sla)])
   await q.query(`UPDATE ${res.key} SET status = $2, updated_at = now() WHERE id = $1`, [id, ap.pending])
   await q.query(`INSERT INTO approval_actions (approval_id, level, action, actor_id, actor_name) VALUES ($1, 0, 'Submitted', $2, $3)`, [a.id, user.id, user.name])
   await alertApprover(q, a.id, ap.type, title, levels[0])
@@ -35,11 +35,11 @@ export async function submitForApproval(q: Queryable, res: Resource, id: number,
 async function alertApprover(q: Queryable, id: number, type: string, title: string, level: Level) {
   const s = await getSetting(q, 'notifications')
   if (s.approvals === false) return
-  await notify(q, { kind: 'approval', title: `${type} needs your approval`, body: title, link: `/erp/approvals/pending?id=${id}`, tone: 'warning', roleId: level.role_id })
-  if (s.email_enabled) await q.query(`INSERT INTO email_outbox (recipient, subject, body, template, status) SELECT email, $2, $3, 'approval_request', 'Queued (demo)' FROM users WHERE role_id = $1 AND status = 'Active'`, [level.role_id, `Approval needed: ${type}`, title])
+  await notify(q, { kind: 'approval', title: `${type} needs your approval`, body: title, link: `/erp/business/approvals/pending?id=${id}`, tone: 'warning', roleId: level.role_id })
+  if (s.email_enabled) await q.query(`INSERT INTO email_outbox (recipient, subject, body, template, status) SELECT email, $2, $3, 'approval_request', 'Queued (demo)' FROM users u WHERE status = 'Active' AND ((role_id = $1 AND company_id = app_company()) OR EXISTS (SELECT 1 FROM user_access a WHERE a.user_id = u.id AND a.company_id = app_company() AND a.role_id = $1))`, [level.role_id, `Approval needed: ${type}`, title])
 }
 
-export const mayDecide = (a: Row, user: SessionUser) => a.status === 'Pending' && (user.role === 'Super Admin' || (a.levels[a.level - 1]?.role_id === user.role_id && a.requested_by !== user.id))
+export const mayDecide = (a: Row, user: SessionUser) => a.status === 'Pending' && (GROUP_ADMINS.includes(user.role) || (a.levels[a.level - 1]?.role_id === (user.companies.find((c) => c.id === a.company_id)?.role_id ?? user.role_id) && a.requested_by !== user.id))
 
 export async function decide(q: Queryable, id: number, action: 'Approved' | 'Rejected', comment: string | null, user: SessionUser, ip?: string) {
   const [a] = await q.query('SELECT * FROM approvals WHERE id = $1 FOR UPDATE', [id])
@@ -55,9 +55,9 @@ export async function decide(q: Queryable, id: number, action: 'Approved' | 'Rej
     const [prev] = await q.query(`SELECT * FROM ${a.resource} WHERE id = $1`, [a.record_id])
     if (prev) {
       const [row] = await q.query(`UPDATE ${a.resource} SET status = $2, updated_at = now() WHERE id = $1 RETURNING *`, [a.record_id, next])
-      await afterUpdate(q, res, prev, row, user)
+      await afterUpdate(q, res, prev, row, user, ip)
     }
-    if (a.requested_by) await notify(q, { kind: 'approval', title: `${a.type} ${action.toLowerCase()}: ${a.reference ?? a.title}`, body: comment ?? undefined, link: `/erp/approvals/history?id=${id}`, tone: action === 'Approved' ? 'good' : 'critical', userId: a.requested_by })
+    if (a.requested_by) await notify(q, { kind: 'approval', title: `${a.type} ${action.toLowerCase()}: ${a.reference ?? a.title}`, body: comment ?? undefined, link: `/erp/business/approvals/history?id=${id}`, tone: action === 'Approved' ? 'good' : 'critical', userId: a.requested_by })
   } else {
     await q.query('UPDATE approvals SET level = level + 1, due_on = $2 WHERE id = $1', [id, addDays(today(), a.levels[a.level].sla)])
     await alertApprover(q, id, a.type, a.title, a.levels[a.level])

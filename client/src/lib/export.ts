@@ -12,7 +12,7 @@ const raw = (c: Column, r: Row) => (c.type === 'ref' ? r[c.key + '__label'] : r[
 
 export async function exportExcel(title: string, cols: Column[], rows: Row[]) {
   const { default: write } = await import('write-excel-file/browser')
-  const head = cols.map((c) => ({ value: c.label, fontWeight: 'bold' as const, backgroundColor: '#10243A', textColor: '#FFFFFF' }))
+  const head = cols.map((c) => ({ value: c.label, fontWeight: 'bold' as const, backgroundColor: '#142A43', textColor: '#FFFFFF' }))
   const body = rows.map((r) => cols.map((c) => { const v = raw(c, r); return v == null || v === '' ? null : NUMERIC.includes(c.type ?? '') ? { value: Number(v), type: Number, format: '#,##0.##' } : { value: String(c.type === 'bool' ? (v ? 'Yes' : 'No') : v), type: String } }))
   await write([head, ...body] as any, { columns: cols.map((c) => ({ width: Math.min(44, Math.max(12, c.label.length + 2, ...rows.slice(0, 60).map((r) => String(raw(c, r) ?? '').length + 1))) })), sheet: title.replace(/[\\/?*[\]:]/g, ' ').slice(0, 30) } as any).toFile(`${slug(title)}.xlsx`)
 }
@@ -21,11 +21,14 @@ export function exportCsv(title: string, cols: Column[], rows: Row[]) {
   const esc = (v: unknown, num: boolean) => { let s = String(v ?? ''); if (!num && /^[=+\-@\t\r]/.test(s)) s = "'" + s; return /[",\n]/.test(s) ? `"${s.replaceAll('"', '""')}"` : s }
   save(new Blob(['\ufeff' + [cols.map((c) => c.label).join(','), ...rows.map((r) => cols.map((c) => esc(raw(c, r), NUMERIC.includes(c.type ?? ''))).join(','))].join('\n')], { type: 'text/csv' }), `${slug(title)}.csv`)
 }
+let issuer = { name: '', place: '' }
+/** Documents carry the name of the company that is open. */
+export const setDocumentCompany = (name: string, place: string) => { issuer = { name, place } }
 async function pdf(landscape: boolean) {
   const [{ jsPDF }, { default: autoTable }] = await Promise.all([import('jspdf'), import('jspdf-autotable')])
   const doc = new jsPDF({ orientation: landscape ? 'landscape' : 'portrait', unit: 'pt', format: 'a4' }), w = doc.internal.pageSize.getWidth()
-  doc.setFillColor(16, 36, 58).rect(0, 0, w, 64, 'F'); doc.setFillColor(242, 155, 56).rect(0, 64, w, 3, 'F')
-  doc.setTextColor(255).setFont('helvetica', 'bold').setFontSize(15).text('N J INFRA PVT. LTD.', 40, 30); doc.setFont('helvetica', 'normal').setFontSize(9).setTextColor(200, 210, 220).text('Rajkot, Gujarat, India', 40, 46)
+  doc.setFillColor(20, 42, 67).rect(0, 0, w, 64, 'F'); doc.setFillColor(242, 155, 56).rect(0, 64, w, 3, 'F')
+  doc.setTextColor(255).setFont('helvetica', 'bold').setFontSize(15).text(pdfText(issuer.name), 40, 30); doc.setFont('helvetica', 'normal').setFontSize(9).setTextColor(200, 210, 220).text(pdfText(issuer.place), 40, 46)
   return { doc, autoTable, w }
 }
 const foot = (doc: any) => { const n = doc.getNumberOfPages(), w = doc.internal.pageSize.getWidth(), h = doc.internal.pageSize.getHeight(); for (let i = 1; i <= n; i++) doc.setPage(i).setFontSize(8).setTextColor(120).text('Generated from sample data for demonstration', 40, h - 20).text(`Page ${i} of ${n}`, w - 40, h - 20, { align: 'right' }) }

@@ -3,7 +3,7 @@
   "private": true,
   "version": "1.0.0",
   "type": "module",
-  "description": "N J INFRA PVT. LTD. - corporate website and construction management ERP",
+  "description": "N J GROUP - unified multi-company business management ERP, with the N J INFRA corporate website",
   "engines": {
     "node": ">=22"
   },

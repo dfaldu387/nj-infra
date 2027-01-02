@@ -4,7 +4,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { useMemo, useState, type ReactNode } from 'react'
 import { Controller, useForm, type Control, type FieldErrors, type UseFormRegister } from 'react-hook-form'
 import { ApiError, api } from '@/lib/api'
-import { useAuth, useProject } from '@/lib/auth'
+import { useAuth } from '@/lib/auth'
 import { display, isoToday } from '@/lib/format'
 import { Button, Drawer, cx, useFeedback } from '@/ui/core'
 import { LinesEditor, blankLine } from './LineItems'
@@ -17,7 +17,7 @@ export function FieldInput({ f, register, control, errors, idPrefix = 'f' }: { f
   const id = `${idPrefix}-${f.key}`, err = errors[f.key]?.message as string | undefined, help = err ?? f.help
   const common = { id, 'aria-invalid': !!err, 'aria-describedby': help ? `${id}-h` : undefined, placeholder: f.placeholder }
   let input: ReactNode
-  if (f.type === 'bool') return <div className="flex items-start gap-3 rounded-lg border border-line px-3.5 py-3"><input type="checkbox" id={id} className="mt-0.5 size-4.5 accent-[#10243A]" {...register(f.key)} /><label htmlFor={id} className="text-sm font-medium">{f.label}{f.help && <span className="mt-0.5 block text-[13px] font-normal text-muted">{f.help}</span>}</label></div>
+  if (f.type === 'bool') return <div className="flex items-start gap-3 rounded-lg border border-line px-3.5 py-3"><input type="checkbox" id={id} className="mt-0.5 size-4.5 accent-brand" {...register(f.key)} /><label htmlFor={id} className="text-sm font-medium">{f.label}{f.help && <span className="mt-0.5 block text-[13px] font-normal text-muted">{f.help}</span>}</label></div>
   if (f.type === 'ref') input = <Controller name={f.key} control={control} render={({ field }) => <RefInput id={id} resource={f.ref!} value={field.value} onChange={(v) => field.onChange(v)} invalid={!!err} placeholder={`Select ${f.label.toLowerCase()}`} />} />
   else if (f.type === 'image') input = <Controller name={f.key} control={control} render={({ field }) => <ImageInput id={id} value={field.value} onChange={field.onChange} invalid={!!err} />} />
   else if (f.options) input = <select {...common} className="field" {...register(f.key)}>{!f.required && <option value="">None</option>}{f.required && f.default === undefined && <option value="">Select</option>}{f.options.map((o) => <option key={o}>{o}</option>)}</select>
@@ -31,17 +31,17 @@ const draftKey = (res: Resource) => `nj-draft-${res.key}`
 const readDraft = (res: Resource): Row | null => { try { return JSON.parse(localStorage.getItem(draftKey(res)) ?? 'null') } catch { return null } }
 
 export function RecordForm({ res, row, lines: initialLines, preset, onClose, onSaved }: { res: Resource; row?: Row; lines?: Row[]; preset?: Row; onClose: () => void; onSaved: (id: number) => void }) {
-  const qc = useQueryClient(), { toast, confirm } = useFeedback(), { user } = useAuth(), { project } = useProject()
+  const qc = useQueryClient(), { toast, confirm } = useFeedback(), { user } = useAuth()
   const fields = useMemo(() => writableFields(res.fields).filter((f) => !f.sensitive || f.sensitive.some((m) => user?.permissions[m])), [res, user])
   const schema = useMemo(() => objectSchema(fields), [fields])
   const draft = useMemo(() => (row ? null : readDraft(res)), [res, row])
-  const base = useMemo(() => Object.fromEntries(fields.map((f) => [f.key, row ? row[f.key] ?? (f.type === 'ref' ? null : '') : preset?.[f.key] ?? (f.key === 'project_id' && project ? project : undefined) ?? f.default ?? (f.type === 'ref' ? null : f.type === 'date' && f.required && f.key === res.dateField ? isoToday() : '')])), [fields, row, preset, project, res.dateField])
+  const base = useMemo(() => Object.fromEntries(fields.map((f) => [f.key, row ? row[f.key] ?? (f.type === 'ref' ? null : '') : preset?.[f.key] ?? f.default ?? (f.type === 'ref' ? null : f.type === 'date' && f.required && f.key === res.dateField ? isoToday() : '')])), [fields, row, preset, res.dateField])
   const { register, control, handleSubmit, formState: { errors, isSubmitting, isDirty }, setError, watch, reset, getValues } = useForm<any>({ resolver: zodResolver(schema as any), defaultValues: { ...base, ...draft?.values } })
   const [lines, setLines] = useState<Row[]>(initialLines?.length ? initialLines : draft?.lines ?? (res.lines ? [blankLine(res.lines)] : [])), [touched, setTouched] = useState(false), [restored, setRestored] = useState(!!draft), [lineErr, setLineErr] = useState<Record<string, string>>({})
   const derived = computeRecord(res.key, watch()), shown = Object.entries(derived).filter(([k]) => !res.lines || !['net_payable', 'selling_value'].includes(k))
   const groups = [...new Set(fields.map((f) => f.group ?? ''))]
   // Approval states are reached by submitting, so the form offers only the states a person may pick.
-  const optionsFor = (f: Field): Field => { const a = res.approval; if (!a || f.type !== 'status') return f; const i = f.options!.indexOf(a.pending), approved = row && f.options!.indexOf(row.status) >= f.options!.indexOf(a.approved) && row.status !== a.rejected; return { ...f, options: f.options!.filter((o, k) => o === row?.status || (approved ? k > f.options!.indexOf(a.approved) && o !== a.rejected : k < i)) } }
+  const optionsFor = (f: Field): Field => { if (f.pick) return { ...f, options: [...new Set([...f.pick, ...(row?.[f.key] ? [row[f.key]] : [])])] }; const a = res.approval; if (!a || f.type !== 'status') return f; const i = f.options!.indexOf(a.pending), approved = row && f.options!.indexOf(row.status) >= f.options!.indexOf(a.approved) && row.status !== a.rejected; return { ...f, options: f.options!.filter((o, k) => o === row?.status || (approved ? k > f.options!.indexOf(a.approved) && o !== a.rejected : k < i)) } }
 
   const save = handleSubmit(async (values: Row) => {
     const body: Row = { ...values }

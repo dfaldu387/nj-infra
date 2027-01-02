@@ -1,10 +1,11 @@
 import { navModules, resourceGrant, resourceMap, type Resource } from '@shared'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowUpRight, Check, Download, FileDown, Link2, Pencil, Send, Trash2, Upload, UserCheck, X } from 'lucide-react'
+import { ArrowUpRight, Check, Download, FileDown, Link2, Pencil, Send, Trash2, Upload, X } from 'lucide-react'
 import { useRef, useState } from 'react'
-import { Link, useNavigate } from 'react-router'
+import { Link } from 'react-router'
 import { api } from '@/lib/api'
 import { useAuth } from '@/lib/auth'
+import { withCompany } from '@/lib/company'
 import { recordPdf } from '@/lib/export'
 import { ago, dateTime } from '@/lib/format'
 import { Avatar, Button, Drawer, ErrorState, Skeleton, Status, Tabs, cx, useFeedback } from '@/ui/core'
@@ -16,7 +17,7 @@ export interface Detail { row: Record<string, any>; lines: Record<string, any>[]
 export const useRecord = (key: string, id: number) => useQuery({ queryKey: ['record', key, id], queryFn: () => api.get<Detail>(`/records/r/${key}/${id}`), enabled: id > 0 })
 
 /** First screen in the navigation that shows this resource unfiltered. */
-export function screenFor(resource: string) { for (const m of navModules) for (const i of m.items) if (i.res === resource && !i.filter) return `/erp/${m.key}/${i.slug}`; for (const m of navModules) for (const i of m.items) if (i.res === resource) return `/erp/${m.key}/${i.slug}`; return null }
+export function screenFor(resource: string) { for (const m of navModules) for (const i of m.items) if (i.res === resource && !i.filter) return `/erp/business/${m.key}/${i.slug}`; for (const m of navModules) for (const i of m.items) if (i.res === resource) return `/erp/business/${m.key}/${i.slug}`; return null }
 
 /** Actions shared by the drawer and full-page record views. */
 export function useRecordActions(res: Resource, onDeleted?: () => void) {
@@ -26,11 +27,10 @@ export function useRecordActions(res: Resource, onDeleted?: () => void) {
     canEdit: !res.system && canRes(res.key, 'edit'), canDelete: !res.system && canRes(res.key, 'delete'), canCreate: !res.system && canRes(res.key, 'create'),
     submittable: (row: any) => !!res.approval && canRes(res.key, 'create') && (row.status === res.approval.rejected || res.fields.find((f) => f.type === 'status')!.options!.indexOf(row.status) < res.fields.find((f) => f.type === 'status')!.options!.indexOf(res.approval.pending)),
     submit: (row: any) => run(async () => { const r = await api.post<{ approver: string }>(`/records/r/${res.key}/${row.id}/submit`); toast(`Sent to ${r.approver} for approval`, 'info') }, 'Submitted for approval'),
-    convert: (row: any) => run(() => api.post(`/records/leads/${row.id}/convert`), 'Lead won and customer created'),
     remove: async (row: any) => { if (!(await confirm({ title: `Delete ${row.code ?? res.singular.toLowerCase()}?`, body: <>“{row[res.title] ?? row.code}” will be removed permanently. Records that are in use cannot be deleted.</>, confirm: 'Delete', danger: true }))) return; await run(async () => { await api.del(`/records/r/${res.key}/${row.id}`); onDeleted?.(); await new Promise((r) => setTimeout(r, 0)); qc.removeQueries({ queryKey: ['record', res.key, row.id] }) }, `${res.singular} deleted`) },
   }
 }
-const DOCS = new Set(['purchase_orders', 'quotations', 'ra_bills', 'client_invoices', 'boqs', 'work_orders', 'rfqs', 'purchase_requisitions', 'payment_certificates', 'estimates'])
+const DOCS = new Set(['client_invoices', 'purchase_bills', 'payroll'])
 export const hasPdf = (r: Resource) => DOCS.has(r.key)
 
 export function Approval({ approvals }: { approvals: any[] }) {
@@ -54,11 +54,11 @@ function Versions({ id, canUpload }: { id: number; canUpload: boolean }) {
   const qc = useQueryClient(), { toast } = useFeedback(), file = useRef<HTMLInputElement>(null), [busy, setBusy] = useState(false)
   const { data = [] } = useQuery({ queryKey: ['versions', id], queryFn: () => api.get<any[]>(`/files/documents/${id}/versions`) })
   const up = async (f: File) => { setBusy(true); try { const fd = new FormData(); fd.append('file', f); await api.post(`/files/documents/${id}/file`, fd); await qc.invalidateQueries(); toast('New version uploaded') } catch (e) { toast((e as Error).message, 'bad') } finally { setBusy(false) } }
-  return <section className="rounded-xl border border-line p-4"><div className="mb-3 flex items-center justify-between"><h3 className="text-sm font-bold">Versions</h3>{canUpload && <><input ref={file} type="file" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void up(f) }} /><Button size="sm" variant="outline" loading={busy} onClick={() => file.current?.click()}><Upload className="size-4" />Upload new version</Button></>}</div><ul className="divide-y divide-line">{data.map((v) => <li key={v.id} className="flex items-center gap-3 py-2.5 text-sm"><span className="tnum rounded-md bg-paper px-2 py-1 text-xs font-bold text-navy">v{v.version}</span><div className="min-w-0 flex-1"><p className="truncate font-medium">{v.file_name ?? v.note}</p><p className="text-[13px] text-muted">{v.uploaded_by}, {ago(v.created_at)}{v.file_size ? `, ${(v.file_size / 1024).toFixed(0)} KB` : ''}</p></div>{v.available ? <a className="rounded-lg p-2 text-muted hover:bg-paper hover:text-navy" href={`/api/files/documents/${id}/versions/${v.version}/download`} aria-label={`Download version ${v.version}`}><Download className="size-4" /></a> : <span className="text-xs text-faint">No file</span>}</li>)}</ul></section>
+  return <section className="rounded-xl border border-line p-4"><div className="mb-3 flex items-center justify-between"><h3 className="text-sm font-bold">Versions</h3>{canUpload && <><input ref={file} type="file" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void up(f) }} /><Button size="sm" variant="outline" loading={busy} onClick={() => file.current?.click()}><Upload className="size-4" />Upload new version</Button></>}</div><ul className="divide-y divide-line">{data.map((v) => <li key={v.id} className="flex items-center gap-3 py-2.5 text-sm"><span className="tnum rounded-md bg-paper px-2 py-1 text-xs font-bold text-navy">v{v.version}</span><div className="min-w-0 flex-1"><p className="truncate font-medium">{v.file_name ?? v.note}</p><p className="text-[13px] text-muted">{v.uploaded_by}, {ago(v.created_at)}{v.file_size ? `, ${(v.file_size / 1024).toFixed(0)} KB` : ''}</p></div>{v.available ? <a className="rounded-lg p-2 text-muted hover:bg-paper hover:text-navy" href={withCompany(`/erp/business/api/files/documents/${id}/versions/${v.version}/download`)} aria-label={`Download version ${v.version}`}><Download className="size-4" /></a> : <span className="text-xs text-faint">No file</span>}</li>)}</ul></section>
 }
 
 export function RecordDetail({ res, id, onClose }: { res: Resource; id: number; onClose: () => void }) {
-  const q = useRecord(res.key, id), act = useRecordActions(res, onClose), { user } = useAuth(), nav = useNavigate()
+  const q = useRecord(res.key, id), act = useRecordActions(res, onClose), { user } = useAuth()
   const [tab, setTab] = useState<'details' | 'items' | 'related' | 'activity'>('details'), [edit, setEdit] = useState(false), [busy, setBusy] = useState(false)
   if (q.error) return <Drawer title={res.singular} onClose={onClose}><ErrorState error={q.error} /></Drawer>
   const d = q.data, row = d?.row
@@ -69,12 +69,12 @@ export function RecordDetail({ res, id, onClose }: { res: Resource; id: number; 
   return (
     <Drawer wide={!!res.lines} onClose={onClose} title={row ? row[res.title] ?? row.code ?? res.singular : <Skeleton className="h-6 w-56" />} sub={row && <span className="flex flex-wrap items-center gap-2.5">{row.code && <span className="font-semibold">{row.code}</span>}<span>{res.singular}</span>{row.status && <Status value={row.status} tone={statusTone(res, row.status)} />}</span>}
       actions={row && <>{hasPdf(res) && <Button variant="outline" size="sm" onClick={() => void recordPdf(res, row, d!.lines)}><FileDown className="size-4" /><span className="max-sm:hidden">PDF</span></Button>}{act.canDelete && <Button variant="ghost" size="icon" aria-label="Delete" onClick={() => void act.remove(row)}><Trash2 className="size-4.5" /></Button>}</>}
-      footer={row && (act.canEdit || act.submittable(row)) ? <>{res.key === 'projects' && <Button variant="outline" className="mr-auto" onClick={() => nav(`/erp/projects/p/${id}`)}>Open project workspace</Button>}{act.canEdit && <Button variant="outline" onClick={() => setEdit(true)}><Pencil className="size-4" />Edit</Button>}{res.key === 'leads' && !['Won', 'Lost'].includes(row.status) && act.canEdit && <Button loading={busy} onClick={() => go(() => act.convert(row))}><UserCheck className="size-4" />Mark won and create customer</Button>}{act.submittable(row) && <Button loading={busy} onClick={() => go(() => act.submit(row))}><Send className="size-4" />Submit for approval</Button>}</> : undefined}>
+      footer={row && (act.canEdit || act.submittable(row)) ? <>{act.canEdit && <Button variant="outline" onClick={() => setEdit(true)}><Pencil className="size-4" />Edit</Button>}{act.submittable(row) && <Button loading={busy} onClick={() => go(() => act.submit(row))}><Send className="size-4" />Submit for approval</Button>}</> : undefined}>
       {!row || !d ? <div className="space-y-4 p-6"><Skeleton className="h-10" /><Skeleton className="h-48" /><Skeleton className="h-32" /></div> : <>
-        <Tabs className="sticky top-0 z-10 bg-white px-4" value={tab} onChange={setTab} tabs={[{ key: 'details', label: 'Details' }, ...(res.lines ? [{ key: 'items' as const, label: res.key === 'checklists' ? 'Check points' : 'Line items', count: d.lines.length }] : []), ...(d.related.length ? [{ key: 'related' as const, label: 'Related', count: d.related.length }] : []), { key: 'activity', label: 'Activity' }]} />
+        <Tabs className="sticky top-0 z-10 bg-white px-4" value={tab} onChange={setTab} tabs={[{ key: 'details', label: 'Details' }, ...(res.lines ? [{ key: 'items' as const, label: 'Line items', count: d.lines.length }] : []), ...(d.related.length ? [{ key: 'related' as const, label: 'Related', count: d.related.length }] : []), { key: 'activity', label: 'Activity' }]} />
         <div className="space-y-6 px-6 py-6">
           {tab === 'details' && <>{groups.map((g) => <section key={g}>{g && <h3 className="mb-3 border-b border-line pb-2 text-sm font-bold">{g}</h3>}<dl className="grid gap-x-6 gap-y-4 sm:grid-cols-2">{shown.filter((f) => (f.group ?? '') === g).map((f) => <div key={f.key} className={cx(['textarea', 'image'].includes(f.type) && 'sm:col-span-2')}><dt className="text-[13px] text-muted">{f.label}</dt><dd className="mt-1 text-sm font-medium text-ink"><Cell f={f} row={row} res={res} full /></dd></div>)}</dl></section>)}
-            {res.key === 'job_applications' && row.resume_path && <a href={`/api/files/resumes/${id}`} className="inline-flex items-center gap-2 text-sm font-semibold text-info hover:underline"><Download className="size-4" />Download resume</a>}
+            {res.key === 'job_applications' && row.resume_path && <a href={withCompany(`/erp/business/api/files/resumes/${id}`)} className="inline-flex items-center gap-2 text-sm font-semibold text-info hover:underline"><Download className="size-4" />Download resume</a>}
             {res.key === 'documents' && <Versions id={id} canUpload={!!user?.permissions.documents?.some((a) => a === 'edit' || (a === 'create' && !row.file_path))} />}
             <Approval approvals={d.approvals} /></>}
           {tab === 'items' && res.lines && <><LineTable cfg={res.lines} lines={d.lines} /><Totals cfg={res.lines} lines={d.lines} /></>}

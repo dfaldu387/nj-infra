@@ -14,10 +14,10 @@ export const settingsForms: Record<string, { title: string; module: string; publ
   ] },
   gst: { title: 'GST Configuration', module: 'settings', fields: [
     s('registration_type', 'Registration Type', ['Regular', 'Composition'], { group: 'Registration' }), t('state_code', 'State Code', { group: 'Registration' }), s('filing', 'Filing Frequency', ['Monthly', 'Quarterly (QRMP)'], { group: 'Registration' }),
-    n('works_contract_rate', 'Works Contract Rate %', { group: 'Defaults' }), n('default_rate', 'Default Rate %', { group: 'Defaults' }), b('reverse_charge', 'Enable Reverse Charge', { group: 'Defaults' }), b('einvoice', 'E-invoicing Applicable', { group: 'Defaults', help: 'Flag only. IRP connection is not part of this demonstration' }),
+    n('default_rate', 'Default Rate %', { group: 'Defaults' }), b('reverse_charge', 'Enable Reverse Charge', { group: 'Defaults' }), b('einvoice', 'E-invoicing Applicable', { group: 'Defaults', help: 'Flag only. IRP connection is not part of this demonstration' }),
   ] },
   notifications: { title: 'Notification Settings', module: 'settings', fields: [
-    b('approvals', 'Approval Requests and Outcomes', { group: 'In-app alerts' }), b('stock', 'Material Below Minimum Stock', { group: 'In-app alerts' }), b('enquiries', 'New Website Enquiries', { group: 'In-app alerts' }),
+    b('approvals', 'Approval Requests and Outcomes', { group: 'In-app alerts' }), b('enquiries', 'New Website Enquiries', { group: 'In-app alerts' }),
     b('email_enabled', 'Queue Email Copies', { group: 'Email', help: 'Emails are written to the Email Log. No mail server is connected in this demonstration' }), em('from_email', 'From Address', { group: 'Email' }),
   ] },
   documents: { title: 'Document Settings', module: 'settings', fields: [

@@ -4,7 +4,7 @@ import { useEffect, useId, useRef, useState } from 'react'
 import { api } from '@/lib/api'
 import { Button, Modal, Skeleton, cx, useFeedback } from '@/ui/core'
 
-export interface Option { id: number; label: string; code?: string; unit?: string; standard_rate?: number; gst_pct?: number; project_id?: number }
+export interface Option { id: number; label: string; code?: string }
 export const useLookup = (resource?: string, enabled = true) => useQuery({ queryKey: ['lookup', resource], queryFn: () => api.get<Option[]>(`/records/lookup/${resource}`), enabled: !!resource && enabled, staleTime: 30_000 })
 
 /** Searchable single-select for linked records. */

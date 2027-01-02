@@ -9,7 +9,7 @@ export function fieldSchema(f: Field): z.ZodType {
   let base: z.ZodType
   switch (f.type) {
     case 'number': case 'money': base = z.coerce.number({ error: `${f.label} must be a number` }).min(-1e13).max(1e13); break
-    case 'percent': base = z.coerce.number({ error: `${f.label} must be a number` }).min(0, 'Cannot be below 0').max(f.key === 'efficiency' ? 1000 : 100, 'Cannot be above 100'); break
+    case 'percent': base = z.coerce.number({ error: `${f.label} must be a number` }).min(0, 'Cannot be below 0').max(100, 'Cannot be above 100'); break
     case 'ref': base = z.coerce.number({ error: miss }).int().positive(miss); break
     case 'bool': return z.preprocess((v) => (v === '' || v == null ? false : v === 'true' || v === true), z.boolean())
     case 'date': base = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Enter a valid date').refine((v) => !Number.isNaN(Date.parse(v)), 'Enter a valid date'); break
@@ -45,18 +45,9 @@ export function computeLine<T extends Record<string, any>>(line: T): T {
 /** Derived header values. Pure, so the client can preview them. */
 export function computeRecord(key: string, x: Record<string, any>): Record<string, any> {
   switch (key) {
-    case 'quantity_takeoffs': return { quantity: round(N(x.nos) * (x.length ?? 1) * (x.breadth ?? 1) * (x.depth ?? 1), 3) }
-    case 'measurements': return { quantity: round(N(x.nos) * (x.length ?? 1) * (x.breadth ?? 1) * (x.depth ?? 1), 3) }
     case 'purchase_bills': case 'client_invoices': return { total_amount: round(N(x.taxable) + N(x.tax_amount)) }
-    case 'subcontractor_bills': return { net_payable: round(N(x.gross) - N(x.retention) - N(x.tds)) }
-    case 'labour_wages': return { net: round(N(x.gross) + N(x.overtime) - N(x.deductions)) }
     case 'payroll': return { net_pay: round(N(x.basic) + N(x.allowances) - N(x.deductions)) }
-    case 'fuel_logs': return { amount: round(N(x.litres) * N(x.rate)) }
-    case 'vendor_reviews': return { score: round((N(x.quality) + N(x.delivery) + N(x.pricing) + N(x.safety)) / 4, 1) }
     case 'appraisals': return { score: round((N(x.quality) + N(x.ownership) + N(x.teamwork)) / 3, 1) }
-    case 'labour_productivity': return { efficiency: N(x.man_days) && N(x.norm) ? round((N(x.output) / N(x.man_days) / N(x.norm)) * 100, 1) : 0 }
-    case 'ra_bills': return { net_payable: round(N(x.total_amount) - N(x.retention) - N(x.advance_recovery)) }
-    case 'estimates': return { selling_value: round(N(x.subtotal) * (1 + N(x.overhead_pct) / 100) * (1 + N(x.margin_pct) / 100)) }
     default: return {}
   }
 }

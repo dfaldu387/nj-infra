@@ -9,6 +9,8 @@ export interface Field {
   type: FieldType
   required?: boolean
   options?: string[]
+  /** The options a person may choose; the system sets the others. */
+  pick?: string[]
   /** Target resource for `ref` fields. */
   ref?: string
   default?: string | number | boolean

@@ -14,7 +14,7 @@ export default function ErpLayout() {
   const setCollapsed = (v: boolean) => { setCol(v); localStorage.setItem('nj-sidebar', v ? '1' : '0') }
   useEffect(() => { setDrawer(false); scrollTo({ top: 0, behavior: 'instant' }) }, [pathname])
   if (loading) return <div className="flex h-dvh items-center justify-center bg-navy"><div className="animate-pulse"><LogoMark size={64} /></div></div>
-  if (!user) return <Navigate to="/erp/login" replace state={{ from: pathname + search }} />
+  if (!user) return <Navigate to="/erp/business/login" replace state={{ from: pathname + search }} />
   return (
     <div className="min-h-dvh">
       <a href="#main" className="sr-only z-[100] rounded bg-amber px-4 py-2 font-semibold text-navy focus:not-sr-only focus:fixed focus:top-3 focus:left-3">Skip to content</a>
