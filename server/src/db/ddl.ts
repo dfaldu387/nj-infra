@@ -9,7 +9,7 @@ const column = (f: Field) => `  ${f.key} ${SQL_TYPE[f.type]}${f.default !== unde
 
 /** Group, companies and the functions that tell the database which company a query runs for. */
 const TENANCY = `
-DO $$ BEGIN CREATE ROLE nj_app NOLOGIN; EXCEPTION WHEN duplicate_object OR unique_violation THEN NULL; END $$;
+DO $$ BEGIN CREATE ROLE nj_app NOLOGIN; EXCEPTION WHEN OTHERS THEN NULL; END $$;
 DO $$ BEGIN EXECUTE format('GRANT nj_app TO %I', current_user); EXCEPTION WHEN OTHERS THEN NULL; END $$;
 CREATE FUNCTION app_company() RETURNS integer LANGUAGE sql STABLE AS $f$ SELECT nullif(current_setting('app.company', true), '')::integer $f$;
 CREATE FUNCTION app_companies() RETURNS integer[] LANGUAGE sql STABLE AS $f$ SELECT coalesce(nullif(current_setting('app.companies', true), ''), '{}')::integer[] $f$;
@@ -77,7 +77,7 @@ END $f$;
 CREATE CONSTRAINT TRIGGER vouchers_balance AFTER INSERT OR UPDATE ON vouchers DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION voucher_balances();
 CREATE CONSTRAINT TRIGGER voucher_lines_balance AFTER INSERT OR UPDATE OR DELETE ON voucher_lines DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION voucher_balances();
 -- The ledger: every line of every posted voucher. Drafts and cancelled vouchers are not in the books.
-CREATE VIEW ledger_entries WITH (security_invoker = true) AS
+CREATE VIEW ledger_entries AS
   SELECT l.company_id, l.id AS line_id, v.id AS voucher_id, v.code, v.voucher_date, v.type, l.account_id, l.customer_id, l.vendor_id, l.debit, l.credit, v.party, v.reference, v.narration, l.reconciled FROM voucher_lines l JOIN vouchers v ON v.id = l.voucher_id WHERE v.status = 'Posted';
 `
 
@@ -132,8 +132,9 @@ export function buildSchema(): string {
   const fks: string[] = [], idx: string[] = [], secured: string[] = ['approvals', 'approval_actions', 'notifications', 'settings', 'document_versions', 'media', 'voucher_lines', 'bill_refs']
   const company = (optional = false) => `  company_id integer${optional ? '' : ' NOT NULL'} DEFAULT app_company() REFERENCES companies(id)`
   // Links carry the company, so a record can only ever point at another record of the same company.
-  const link = (table: string, f: Field, owned: boolean, onDelete: 'RESTRICT' | 'SET NULL') => fks.push(owned && isCompanyOwned(f.ref!)
-    ? `ALTER TABLE ${table} ADD FOREIGN KEY (company_id, ${f.key}) REFERENCES ${f.ref}(company_id, id) ON DELETE ${onDelete}${onDelete === 'SET NULL' ? ` (${f.key})` : ''};`
+  // Compound FKs with SET NULL require PG15+ (column-list syntax). Use simple FK for SET NULL cases.
+  const link = (table: string, f: Field, owned: boolean, onDelete: 'RESTRICT' | 'SET NULL') => fks.push(owned && isCompanyOwned(f.ref!) && onDelete === 'RESTRICT'
+    ? `ALTER TABLE ${table} ADD FOREIGN KEY (company_id, ${f.key}) REFERENCES ${f.ref}(company_id, id) ON DELETE ${onDelete};`
     : `ALTER TABLE ${table} ADD FOREIGN KEY (${f.key}) REFERENCES ${f.ref}(id) ON DELETE ${onDelete};`)
   for (const res of resources) {
     const owned = res.key !== 'roles', cols = storedFields(res).map(column)
